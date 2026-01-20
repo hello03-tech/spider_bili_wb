@@ -19,6 +19,7 @@
 
 
 import asyncio
+import pathlib
 from typing import Optional, Type
 
 import cmd_arg
@@ -86,6 +87,51 @@ async def _generate_wordcloud_if_needed() -> None:
         print(f"[Main] Error generating wordcloud: {e}")
 
 
+def _export_spider_xhs_like_if_needed() -> None:
+    # Keep the original per-type JSON files (contents/comments/creators) unchanged,
+    # and additionally export a Spider_XHS-like aggregated JSON for downstream use.
+    if config.SAVE_DATA_OPTION != "json":
+        return
+
+    try:
+        from tools.export_spider_xhs_like import (
+            PLATFORM_CODE_TO_STORAGE,
+            export_extract_texts,
+            export_no_images,
+        )
+        from tools.utils import utils
+
+        storage_platform = PLATFORM_CODE_TO_STORAGE.get(config.PLATFORM, config.PLATFORM)
+        date = utils.get_current_date()
+        crawler_type = crawler_type_var.get()
+
+        export_extract_texts(
+            storage_platform=storage_platform,
+            crawler_type=crawler_type,
+            date=date,
+            out_path=(
+                pathlib.Path("data")
+                / storage_platform
+                / "json"
+                / f"{crawler_type}_extract_texts_{date}.json"
+            ),
+        )
+        export_no_images(
+            storage_platform=storage_platform,
+            crawler_type=crawler_type,
+            date=date,
+            out_path=(
+                pathlib.Path("data")
+                / storage_platform
+                / "json"
+                / f"{crawler_type}_no_images_{date}.json"
+            ),
+        )
+        print("[Main] Spider_XHS-like JSON export completed")
+    except Exception as e:
+        print(f"[Main] Error exporting Spider_XHS-like JSON: {e}")
+
+
 async def main() -> None:
     global crawler
 
@@ -103,6 +149,7 @@ async def main() -> None:
     # Generate wordcloud after crawling is complete
     # Only for JSON save mode
     await _generate_wordcloud_if_needed()
+    _export_spider_xhs_like_if_needed()
 
 
 async def async_cleanup() -> None:

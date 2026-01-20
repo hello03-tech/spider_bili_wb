@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 
+import os
 import sys
 from enum import Enum
 from types import SimpleNamespace
@@ -132,6 +133,23 @@ def _inject_init_db_default(args: Sequence[str]) -> list[str]:
     return normalized
 
 
+def _resolve_cookies(platform: str) -> str:
+    """
+    Resolve cookie value with precedence:
+    CLI `--cookies` (handled by Typer) > `<PLATFORM>_COOKIES` > `MEDIA_CRAWLER_COOKIES` > `COOKIES` > config default.
+    """
+
+    candidates = (
+        os.environ.get(f"{platform.upper()}_COOKIES"),
+        os.environ.get("MEDIA_CRAWLER_COOKIES"),
+        os.environ.get("COOKIES"),
+    )
+    for candidate in candidates:
+        if candidate and candidate.strip():
+            return candidate.strip()
+    return config.COOKIES
+
+
 async def parse_cmd(argv: Optional[Sequence[str]] = None):
     """使用 Typer 解析命令行参数。"""
 
@@ -216,19 +234,20 @@ async def parse_cmd(argv: Optional[Sequence[str]] = None):
             ),
         ] = None,
         cookies: Annotated[
-            str,
+            Optional[str],
             typer.Option(
                 "--cookies",
-                help="Cookie 登录方式使用的 Cookie 值",
+                help="Cookie 登录方式使用的 Cookie 值（也可通过环境变量 `<PLATFORM>_COOKIES` 提供，例如 `ZHIHU_COOKIES`）",
                 rich_help_panel="账号配置",
             ),
-        ] = config.COOKIES,
+        ] = None,
     ) -> SimpleNamespace:
         """MediaCrawler 命令行入口"""
 
         enable_comment = _to_bool(get_comment)
         enable_sub_comment = _to_bool(get_sub_comment)
         init_db_value = init_db.value if init_db else None
+        resolved_cookies = cookies if (cookies and cookies.strip()) else _resolve_cookies(platform.value)
 
         # override global config
         config.PLATFORM = platform.value
@@ -239,7 +258,7 @@ async def parse_cmd(argv: Optional[Sequence[str]] = None):
         config.ENABLE_GET_COMMENTS = enable_comment
         config.ENABLE_GET_SUB_COMMENTS = enable_sub_comment
         config.SAVE_DATA_OPTION = save_data_option.value
-        config.COOKIES = cookies
+        config.COOKIES = resolved_cookies
 
         return SimpleNamespace(
             platform=config.PLATFORM,
